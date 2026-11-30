@@ -18,6 +18,7 @@ void mejiro_steno_tap_jis(uint16_t code);
 void mejiro_engine_init(void);
 void mejiro_engine_reset(void);
 void mejiro_engine_set_immediate_sokuon(bool enabled);
+void mejiro_engine_set_stroke_delay(uint8_t depth);
 void mejiro_engine_process(const char *stroke, uint8_t length);
 void mejiro_engine_record(mejiro_hid_event event);
 bool mejiro_engine_flush_keyboard(void);

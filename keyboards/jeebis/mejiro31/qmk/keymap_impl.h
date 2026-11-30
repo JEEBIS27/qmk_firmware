@@ -142,13 +142,14 @@ static void sync_shortcut(void) {
 // Versioned user word, independent of VIA's editable keymap storage.
 #ifdef MJI_WEB_VIAL
 #    define MJI_SETTINGS_MAGIC UINT32_C(0x4d400000)
-#    define MJI_SETTINGS_MASK UINT32_C(0x7ffff)
+#    define MJI_SETTINGS_MASK UINT32_C(0x3fffff)
 #    define MJI_LAYOUT_SETTINGS (((uint32_t)web_en_layout << 3) | ((uint32_t)web_jp_layout << 8))
-#    define MJI_CHORD_SETTINGS (((uint32_t)!mejiro_first_up_chord_send << 13) | ((uint32_t)immediate_sokuon << 14) | ((uint32_t)!auto_ime_switch << 15) | ((uint32_t)output_options << 16))
+#    define MJI_CHORD_SETTINGS (((uint32_t)!mejiro_first_up_chord_send << 13) | ((uint32_t)immediate_sokuon << 14) | ((uint32_t)!auto_ime_switch << 15) | ((uint32_t)output_options << 16) | ((uint32_t)stroke_delay << 19))
 #    define MJI_DEFAULT_LAYOUT_SETTINGS (((uint32_t)MJI_WEB_EN_DEFAULT << 3) | ((uint32_t)MJI_WEB_JP_DEFAULT << 8))
 static bool immediate_sokuon;
 static bool auto_ime_switch = true;
 static uint8_t output_options;
+static uint8_t stroke_delay;
 static uint8_t web_en_layout = MJI_WEB_EN_DEFAULT, web_jp_layout = MJI_WEB_JP_DEFAULT;
 #else
 static const bool auto_ime_switch = true;
@@ -469,6 +470,8 @@ void keyboard_post_init_user(void) {
     mejiro_engine_set_immediate_sokuon(immediate_sokuon);
     output_options = (settings >> 16) & MJI_OUTPUT_OPTIONS_MASK;
     mejiro_engine_set_output(output_options);
+    stroke_delay = (settings >> 19) & MEJIRO_MAX_STROKE_DELAY;
+    mejiro_engine_set_stroke_delay(stroke_delay);
     mejiro_rules_load();
     web_en_layout = (settings >> 3) & 31;
     web_jp_layout = (settings >> 8) & 31;

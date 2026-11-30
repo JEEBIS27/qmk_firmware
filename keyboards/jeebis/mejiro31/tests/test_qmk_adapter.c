@@ -164,11 +164,13 @@ void mejiro_reset_state(void) {
 }
 #ifndef MJI_TEST_REAL_RECORDING
 static bool mock_immediate_sokuon;
+static uint8_t mock_stroke_delay;
 static uint8_t mock_output_options;
 void mejiro_engine_init(void) { mock_immediate_sokuon = false; mock_output_options = 0; }
 void mejiro_engine_set_output(uint8_t options) { mock_output_options = options; }
 void mejiro_engine_tick(uint32_t now) { (void)now; }
 void mejiro_engine_set_immediate_sokuon(bool enabled) { mock_immediate_sokuon = enabled; }
+void mejiro_engine_set_stroke_delay(uint8_t depth) { mock_stroke_delay = depth; }
 void mejiro_engine_reset(void) {}
 void mejiro_engine_record(mejiro_hid_event event) { (void)event; }
 bool mejiro_engine_flush_keyboard(void) { return true; }

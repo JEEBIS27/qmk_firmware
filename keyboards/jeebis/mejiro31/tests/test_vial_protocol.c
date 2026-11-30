@@ -88,6 +88,32 @@ static void write_immediate_sokuon(uint8_t *packet, uint8_t enabled) {
     packet[27] = enabled;
     raw_hid_receive_kb(packet, 32);
 }
+static void test_stroke_delay(void) {
+    setup();
+    uint8_t packet[32];
+    request(packet, 0, 0, 0, 0);
+    packet[2] = 10;
+    raw_hid_receive_kb(packet, 32);
+    assert(packet[3] == 0 && packet[26] == MEJIRO_MAX_STROKE_DELAY && packet[27] == 0);
+    const uint32_t original = settings_word;
+    const unsigned writes = settings_writes;
+    vial_unlocked = 0;
+    packet[2] = 9;
+    packet[27] = 2;
+    raw_hid_receive_kb(packet, 32);
+    assert(packet[3] == 1 && settings_writes == writes);
+    vial_unlocked = 1;
+    packet[27] = MEJIRO_MAX_STROKE_DELAY + 1;
+    raw_hid_receive_kb(packet, 32);
+    assert(packet[3] == 2 && settings_writes == writes);
+    packet[27] = 2;
+    raw_hid_receive_kb(packet, 32);
+    assert(packet[3] == 0 && packet[27] == 2 && settings_writes == writes + 1);
+    assert(settings_word == (original | (UINT32_C(2) << 19)));
+    keyboard_post_init_user();
+    assert(mock_stroke_delay == 2);
+}
+
 static void test_immediate_sokuon(void) {
     setup();
     uint8_t packet[32];
@@ -323,6 +349,7 @@ int main(void) {
     test_extra_combos();
     assert(adapter_regression_main() == 0);
     test_web_protocol();
+    test_stroke_delay();
     test_immediate_sokuon();
     test_auto_ime_switch_protocol();
     test_output_options_protocol();

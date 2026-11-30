@@ -2,13 +2,51 @@
 
 use core::{cell::UnsafeCell, panic::PanicInfo};
 use mejiro_engine::{
-    Error, Mode, Session, State, Translation, ffi::{CEvent, CRule, CTranslation}, translate_with_rules,
+    Error, Mode, Session, State, StrokeDelay, Translation, ffi::{CEvent, CRule, CTranslation}, translate_with_rules,
 };
 
 // QMK calls this from its single keyboard event loop. Never call it from an ISR.
 struct Engine(UnsafeCell<Session<20>>);
 unsafe impl Sync for Engine {}
 static ENGINE: Engine = Engine(UnsafeCell::new(Session::new()));
+struct Delay(UnsafeCell<StrokeDelay>);
+unsafe impl Sync for Delay {}
+static DELAY: Delay = Delay(UnsafeCell::new(StrokeDelay::new()));
+
+unsafe extern "C" {
+    fn mejiro_engine_emit_stroke(raw: *const u8, len: u8);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mejiro_qmk_route_stroke(raw: *const u8, len: u8) {
+    let Ok(raw) = core::str::from_utf8(unsafe { core::slice::from_raw_parts(raw, len.into()) }) else {
+        return;
+    };
+    let ready = {
+        let session = unsafe { &*ENGINE.0.get() };
+        let delay = unsafe { &mut *DELAY.0.get() };
+        delay.accept(raw, session.state(), |raw, state| {
+            translate_with_rules(raw, state, true, session.rules())
+        })
+    };
+    if let Ok(ready) = ready {
+        for raw in ready.iter() {
+            unsafe { mejiro_engine_emit_stroke(raw.as_ptr(), raw.len() as u8) };
+        }
+        if ready.flushed_by_enter() {
+            unsafe { &mut *ENGINE.0.get() }.break_postfix();
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mejiro_qmk_set_stroke_delay(depth: u8) {
+    let delay = unsafe { &mut *DELAY.0.get() };
+    if depth != delay.depth() && delay.set_depth(depth).is_ok() {
+        unsafe { &mut *ENGINE.0.get() }.break_postfix();
+    }
+}
+
 // Copy a flash-resident template directly into the engine. Constructing a
 // Session on the stack also needs a second large temporary inside Session::new;
 // together those frames exceed the RP2040's 32 KiB process stack at boot.
@@ -23,10 +61,12 @@ fn panic(_: &PanicInfo<'_>) -> ! {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_qmk_init() {
+    unsafe { *DELAY.0.get() = StrokeDelay::new() };
     unsafe { core::ptr::copy_nonoverlapping(&INITIAL_SESSION, ENGINE.0.get(), 1) };
     let session = unsafe { &mut *ENGINE.0.get() };
     session.set_typing_mode(Mode::Romaji).unwrap();
     session.process("#-n").unwrap();
+    session.set_postfix(true);
 }
 
 #[unsafe(no_mangle)]
@@ -43,6 +83,7 @@ pub extern "C" fn mejiro_qmk_set_output_jis(jis: bool) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_qmk_reset() {
+    unsafe { &mut *DELAY.0.get() }.clear();
     // Input context boundaries preserve recording; stopping is explicit.
     unsafe { &mut *ENGINE.0.get() }.reset();
 }

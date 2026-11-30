@@ -8,6 +8,8 @@
 
 extern void mejiro_qmk_init(void);
 extern void mejiro_qmk_reset(void);
+extern void mejiro_qmk_route_stroke(const uint8_t *, uint8_t);
+extern void mejiro_qmk_set_stroke_delay(uint8_t);
 extern int32_t mejiro_qmk_process(const uint8_t *, size_t, mejiro_event *);
 extern int32_t mejiro_qmk_ack(uint64_t, uint32_t);
 extern void mejiro_qmk_set_immediate_sokuon(bool);
@@ -382,7 +384,16 @@ void mejiro_engine_set_output(uint8_t options) {
     undo_count = 0;
 }
 
+void mejiro_engine_set_stroke_delay(uint8_t depth) {
+    mejiro_qmk_set_stroke_delay(depth);
+}
+
 void mejiro_engine_process(const char *stroke, uint8_t length) {
+    if (length) mejiro_qmk_route_stroke((const uint8_t *)stroke, length);
+}
+
+// Called synchronously one stroke at a time so receipts stay in order.
+void mejiro_engine_emit_stroke(const char *stroke, uint8_t length) {
     if (!length) return;
     // Batch import is record-only; the host already received these key events.
     mejiro_engine_flush_keyboard();
@@ -462,7 +473,13 @@ void mejiro_engine_process(const char *stroke, uint8_t length) {
         mejiro_engine_reset();
         return;
     }
+    for (uint32_t i = 0; i < event.erase_units; ++i) send_key(KC_BSPC);
     send_output(&event.translation, (size_t)external_count);
+    if (event.kind == 3) {
+        if (undo_count) --undo_count;
+        return;
+    }
+    if (event.inserted_units) units = event.inserted_units;
     if (event.has_ticket) {
         if (event.translation.text_len || event.translation.operation_count) {
             if (mejiro_qmk_ack(event.ticket, units) != 0) {
@@ -475,6 +492,9 @@ void mejiro_engine_process(const char *stroke, uint8_t length) {
         undo_count = 0;
     }
     for (uint8_t i = 0; i < MEJIRO_MACROS; ++i) {
-        if (mejiro_qmk_is_recording(i)) macro_units[i] += units;
+        if (mejiro_qmk_is_recording(i)) {
+            uint32_t removed = event.erase_units < macro_units[i] ? event.erase_units : macro_units[i];
+            macro_units[i] = macro_units[i] - removed + units;
+        }
     }
 }
