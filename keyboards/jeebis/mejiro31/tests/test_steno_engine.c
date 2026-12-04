@@ -73,6 +73,7 @@ static void test_one_hand_mode(void) {
     CHORD(STN_N1, STN_KL, STN_HL, STN_RL); // #KIA- = generated verb ける
     assert(strcmp(text, "kikekinnketsukeru") == 0);
     clear_output();
+    mejiro_engine_reset(); // Isolate this verb from the preceding vowel test.
     CHORD(STN_N1, STN_TL, STN_HL, STN_RL); // #TIA- = てる, not 手伝う
     assert(strcmp(text, "teru") == 0);
     clear_output();
@@ -98,6 +99,7 @@ static void test_one_hand_mode(void) {
     CHORD(STN_GR, STN_FR, STN_RR, STN_DR); // -KIA* = generated verb ける
     assert(strcmp(text, "kikekinnketsukeru") == 0);
     clear_output();
+    mejiro_engine_reset(); // Isolate this verb from the preceding vowel test.
     CHORD(STN_DR, STN_LR, STN_FR, STN_RR); // -TIA* = てる, not 手伝う
     assert(strcmp(text, "teru") == 0);
     clear_output();
@@ -457,6 +459,48 @@ int main(void) {
     assert(strcmp(text, "ka") == 0);
     assert(mejiro_qmk_rule_clear(0, (const uint8_t *)"KA-", 3) == 0);
     assert(mejiro_qmk_rule_count() == 0);
+    mejiro_engine_init();
+    clear_output();
+    mejiro_engine_set_stroke_delay(2);
+    mejiro_engine_process("KA-", 3);
+    mejiro_engine_process("SI-", 3);
+    assert(text_len == 0 && tap_len == 0);
+    mejiro_engine_process("TU-", 3);
+    assert(strcmp(text, "ka") == 0);
+    mejiro_engine_process("-U", 2);
+    assert(tap_len == 0);
+    mejiro_engine_process("-n", 2);
+    assert(strcmp(text, "kashi") == 0 && tap_len == 0);
+    mejiro_engine_process("-U", 2);
+    assert(tap_len == 1 && taps[0] == KC_BSPC);
+    mejiro_engine_process("-n", 2);
+    assert(tap_len == 2 && taps[1] == KC_ENT);
+    mejiro_engine_init();
+    clear_output();
+    mejiro_engine_process("TKA-NA*", 7);
+    assert(strcmp(text, "hanasu") == 0);
+    clear_output();
+    mejiro_engine_process("AU-*", 4);
+    assert(tap_len == 1 && taps[0] == KC_BSPC);
+    assert(strcmp(text, "shiteomou") == 0);
+    clear_output();
+    mejiro_engine_process("-U", 2);
+    assert(tap_len == 5 && strcmp(text, "su") == 0);
+    for (size_t i = 0; i < tap_len; ++i) assert(taps[i] == KC_BSPC);
+    clear_output();
+    mejiro_engine_process("TNA-S", 5);
+    assert(tap_len == 1 && strcmp(text, "shidasu") == 0);
+
+    mejiro_engine_init();
+    clear_output();
+    mejiro_engine_set_stroke_delay(1);
+    mejiro_engine_process("TKA-NA*", 7);
+    mejiro_engine_process("-n", 2);
+    clear_output();
+    mejiro_engine_process("AU-*", 4);
+    mejiro_engine_process("-n", 2);
+    assert(tap_len == 0 && strcmp(text, "omou") == 0);
+
     puts("steno Rust engine + QMK adapter, mixed batch recording and overflow OK");
     return 0;
 }
