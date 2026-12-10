@@ -141,10 +141,11 @@ static void sync_shortcut(void) {
 // Versioned user word, independent of VIA's editable keymap storage.
 #ifdef MJI_WEB_VIAL
 #    define MJI_SETTINGS_MAGIC UINT32_C(0x4d400000)
-#    define MJI_SETTINGS_MASK UINT32_C(0x07bfffff)
+#    define MJI_SETTINGS_MASK UINT32_C(0x0fbfffff)
 #    define MJI_LAYOUT_SETTINGS (((uint32_t)web_en_layout << 3) | ((uint32_t)web_jp_layout << 8))
 #    define MJI_CHORD_SETTINGS (((uint32_t)!mejiro_first_up_chord_send << 13) | ((uint32_t)immediate_sokuon << 14) | ((uint32_t)!auto_ime_switch << 15) | ((uint32_t)output_options << 16) | ((uint32_t)stroke_delay << 19))
 #    define MJI_DEFAULT_LAYOUT_SETTINGS (((uint32_t)MJI_WEB_EN_DEFAULT << 3) | ((uint32_t)MJI_WEB_JP_DEFAULT << 8))
+static bool conversion_keys;
 static bool immediate_sokuon;
 static bool auto_ime_switch = true;
 static uint8_t output_options;
@@ -152,6 +153,7 @@ static uint8_t stroke_delay;
 static uint8_t stroke_release_symbols;
 static uint8_t web_en_layout = MJI_WEB_EN_DEFAULT, web_jp_layout = MJI_WEB_JP_DEFAULT;
 #else
+static const bool conversion_keys = false;
 static const bool auto_ime_switch = true;
 #    define MJI_SETTINGS_MAGIC UINT32_C(0x4d310100)
 #    define MJI_SETTINGS_MASK UINT32_C(7)
@@ -164,6 +166,7 @@ static void save_settings(void) {
     #ifdef MJI_WEB_VIAL
     // Relative to the old magic so existing EEPROM words mean no release symbols.
     word ^= (uint32_t)stroke_release_symbols << 23;
+    word ^= (uint32_t)conversion_keys << 27;
     #endif
     if (eeconfig_read_user() != word) eeconfig_update_user(word);
 }
@@ -396,7 +399,7 @@ static bool custom_action(uint16_t code, bool pressed) {
                 mji_layout_config_t config = input.layout;
                 config.language            = code == KC_LNG1 ? MJI_JAPANESE : MJI_ENGLISH;
                 select_layout(&config);
-                tap_output(code);
+                tap_output(conversion_keys ? (code == KC_LNG1 ? KC_INT4 : KC_INT5) : code);
             }
             return true;
         case QK_BOOTLOADER:
@@ -474,6 +477,7 @@ void keyboard_post_init_user(void) {
     mejiro_engine_set_output(output_options);
     stroke_delay = (settings >> 19) & MEJIRO_MAX_STROKE_DELAY;
     mejiro_engine_set_stroke_delay(stroke_delay);
+    conversion_keys = ((settings ^ MJI_SETTINGS_MAGIC) & (UINT32_C(1) << 27)) != 0;
     stroke_release_symbols = ((settings ^ MJI_SETTINGS_MAGIC) >> 23) & 15;
     mejiro_engine_set_release_symbols(stroke_release_symbols);
     mejiro_rules_load();

@@ -131,6 +131,30 @@ static void test_stroke_delay(void) {
     assert(packet[3] == 0 && packet[29] == 15); // Old Studio sends only depth.
 }
 
+static void test_conversion_keys(void) {
+    setup();
+    uint8_t packet[32];
+    request(packet, 10, 0, 0, 0);
+    assert(packet[3] == 0 && packet[30] == 0x43 && packet[31] == 0);
+    for (uint8_t enabled = 1;; enabled = 0) {
+        packet[2] = 9;
+        packet[31] = enabled;
+        vial_unlocked = 1;
+        raw_hid_receive_kb(packet, 32);
+        assert(packet[3] == 0 && packet[31] == enabled);
+        keyboard_post_init_user();
+        assert(conversion_keys == enabled);
+        assert(custom_action(KC_LNG2, true) && input.layout.language == MJI_ENGLISH);
+        assert(custom_action(KC_LNG1, true) && input.layout.language == MJI_JAPANESE);
+        assert(presses[enabled ? KC_INT5 : KC_LNG2] == 1);
+        assert(presses[enabled ? KC_INT4 : KC_LNG1] == 1);
+        all_up();
+        if (!enabled) break;
+        request(packet, 9, 0, 0, 0); // Legacy Studio updates only depth.
+        assert(packet[3] == 0 && packet[31] == 1);
+    }
+}
+
 static void test_immediate_sokuon(void) {
     setup();
     uint8_t packet[32];
@@ -367,6 +391,7 @@ int main(void) {
     assert(adapter_regression_main() == 0);
     test_web_protocol();
     test_stroke_delay();
+    test_conversion_keys();
     test_immediate_sokuon();
     test_auto_ime_switch_protocol();
     test_output_options_protocol();
