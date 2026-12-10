@@ -7,9 +7,9 @@
 #define DYNAMIC_KEYMAP_EEPROM_MAX_ADDR 4095
 #define WEAR_LEVELING_BACKING_SIZE 73728
 #define WEAR_LEVELING_LOGICAL_SIZE 36864
-#define MJI_COMBO_MS 150
+#define MJI_COMBO_MS 100
 #define MJI_CONTINUATION_MS 50
-#define MJI_LONG_HOLD_MS 300
+#define MJI_LONG_HOLD_MS 500
 #define NKRO_DEFAULT_ON true
 
 // All Tap/Hold decisions belong to the unified input engine.

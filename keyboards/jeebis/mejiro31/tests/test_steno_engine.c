@@ -475,6 +475,16 @@ int main(void) {
     assert(tap_len == 1 && taps[0] == KC_BSPC);
     mejiro_engine_process("-n", 2);
     assert(tap_len == 2 && taps[1] == KC_ENT);
+
+    mejiro_engine_init();
+    clear_output();
+    mejiro_engine_set_stroke_delay(2);
+    mejiro_engine_set_release_symbols(2);
+    mejiro_engine_process("KA-", 3);
+    assert(text_len == 0);
+    mejiro_engine_process("-nt", 3);
+    assert(strcmp(text, "ka.") == 0);
+
     mejiro_engine_init();
     clear_output();
     mejiro_engine_process("TKA-NA*", 7);

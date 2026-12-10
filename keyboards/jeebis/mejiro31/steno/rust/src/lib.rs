@@ -2,16 +2,19 @@
 
 use core::{cell::UnsafeCell, panic::PanicInfo};
 use mejiro_engine::{
-    Error, Mode, Session, State, StrokeDelay, Translation, ffi::{CEvent, CRule, CTranslation}, translate_with_rules,
+    DelayDisposition, DelayedStrokes, Error, Mode, Session, State, StrokeDelay, Translation,
+    delay_disposition,
+    ffi::{CEvent, CRule, CTranslation},
+    translate_with_rules,
 };
 
 // QMK calls this from its single keyboard event loop. Never call it from an ISR.
 struct Engine(UnsafeCell<Session<20>>);
 unsafe impl Sync for Engine {}
 static ENGINE: Engine = Engine(UnsafeCell::new(Session::new()));
-struct Delay(UnsafeCell<StrokeDelay>);
+struct Delay(UnsafeCell<(StrokeDelay, u8)>);
 unsafe impl Sync for Delay {}
-static DELAY: Delay = Delay(UnsafeCell::new(StrokeDelay::new()));
+static DELAY: Delay = Delay(UnsafeCell::new((StrokeDelay::new(), 0)));
 
 unsafe extern "C" {
     fn mejiro_engine_emit_stroke(raw: *const u8, len: u8);
@@ -19,32 +22,81 @@ unsafe extern "C" {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mejiro_qmk_route_stroke(raw: *const u8, len: u8) {
-    let Ok(raw) = core::str::from_utf8(unsafe { core::slice::from_raw_parts(raw, len.into()) }) else {
+    let Ok(raw) = core::str::from_utf8(unsafe { core::slice::from_raw_parts(raw, len.into()) })
+    else {
         return;
     };
-    let ready = {
+    let (ready, releases) = {
         let session = unsafe { &*ENGINE.0.get() };
-        let delay = unsafe { &mut *DELAY.0.get() };
-        delay.accept(raw, session.state(), |raw, state| {
-            translate_with_rules(raw, state, true, session.rules())
-        })
+        let (delay, mask) = unsafe { &mut *DELAY.0.get() };
+        let translate = |raw: &str, state| translate_with_rules(raw, state, true, session.rules());
+        let releases = *mask != 0
+            && delay.depth() != 0
+            && delay
+                .pending()
+                .try_fold(session.state(), |state, pending| {
+                    translate(pending, state).map(|t| t.next)
+                })
+                .and_then(|state| {
+                    translate(raw, state).map(|t| {
+                        delay_disposition(raw, state, &t) == DelayDisposition::Text
+                            && punctuation(&t, *mask)
+                    })
+                })
+                .unwrap_or(false);
+        let ready = if releases {
+            Ok(delay.flush())
+        } else {
+            delay.accept(raw, session.state(), translate)
+        };
+        (ready, releases)
     };
     if let Ok(ready) = ready {
-        for raw in ready.iter() {
-            unsafe { mejiro_engine_emit_stroke(raw.as_ptr(), raw.len() as u8) };
-        }
-        if ready.flushed_by_enter() {
-            unsafe { &mut *ENGINE.0.get() }.break_postfix();
+        emit_strokes(ready);
+        if releases {
+            unsafe { mejiro_engine_emit_stroke(raw.as_ptr(), len) };
         }
     }
 }
 
+fn punctuation(translation: &mejiro_engine::Translation, mask: u8) -> bool {
+    let mut chars = translation.output.text.as_str().chars().rev();
+    let bit = match chars.next() {
+        Some(',' | '、' | '，' | '､') => 1,
+        Some('.' | '。' | '．' | '｡') => 2,
+        Some('!' | '！') => 4,
+        Some('?' | '？') => 8,
+        _ => return false,
+    };
+    mask & bit != 0 && (bit > 2 || !chars.next().is_some_and(char::is_numeric))
+}
+
+fn emit_strokes(ready: DelayedStrokes) {
+    for raw in ready.iter() {
+        unsafe { mejiro_engine_emit_stroke(raw.as_ptr(), raw.len() as u8) };
+    }
+    if ready.flushed_by_enter() {
+        unsafe { &mut *ENGINE.0.get() }.break_postfix();
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mejiro_qmk_flush_strokes() {
+    let ready = unsafe { &mut *DELAY.0.get() }.0.flush();
+    emit_strokes(ready);
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_qmk_set_stroke_delay(depth: u8) {
-    let delay = unsafe { &mut *DELAY.0.get() };
+    let (delay, _) = unsafe { &mut *DELAY.0.get() };
     if depth != delay.depth() && delay.set_depth(depth).is_ok() {
         unsafe { &mut *ENGINE.0.get() }.break_postfix();
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mejiro_qmk_set_release_symbols(mask: u8) {
+    unsafe { &mut *DELAY.0.get() }.1 = mask;
 }
 
 // Copy a flash-resident template directly into the engine. Constructing a
@@ -61,7 +113,7 @@ fn panic(_: &PanicInfo<'_>) -> ! {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_qmk_init() {
-    unsafe { *DELAY.0.get() = StrokeDelay::new() };
+    unsafe { *DELAY.0.get() = (StrokeDelay::new(), 0) };
     unsafe { core::ptr::copy_nonoverlapping(&INITIAL_SESSION, ENGINE.0.get(), 1) };
     let session = unsafe { &mut *ENGINE.0.get() };
     session.set_typing_mode(Mode::Romaji).unwrap();
@@ -77,13 +129,15 @@ pub extern "C" fn mejiro_qmk_set_immediate_sokuon(enabled: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_qmk_set_output_jis(jis: bool) {
     let session = unsafe { &mut *ENGINE.0.get() };
-    session.set_typing_mode(if jis { Mode::Jis } else { Mode::Romaji }).unwrap();
+    session
+        .set_typing_mode(if jis { Mode::Jis } else { Mode::Romaji })
+        .unwrap();
     session.reset();
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_qmk_reset() {
-    unsafe { &mut *DELAY.0.get() }.clear();
+    unsafe { &mut *DELAY.0.get() }.0.clear();
     // Input context boundaries preserve recording; stopping is explicit.
     unsafe { &mut *ENGINE.0.get() }.reset();
 }
@@ -169,11 +223,12 @@ pub unsafe extern "C" fn mejiro_qmk_preview_kana(
     };
     let mut state: State = unsafe { &*ENGINE.0.get() }.state();
     state.mode = Mode::Kana;
-    let result: Translation = match translate_with_rules(raw, state, true, unsafe { &*ENGINE.0.get() }.rules()) {
-        Ok(value) => value,
-        Err(Error::Capacity) => return -2,
-        Err(_) => return -1,
-    };
+    let result: Translation =
+        match translate_with_rules(raw, state, true, unsafe { &*ENGINE.0.get() }.rules()) {
+            Ok(value) => value,
+            Err(Error::Capacity) => return -2,
+            Err(_) => return -1,
+        };
     unsafe { output.write(result.into()) };
     0
 }
@@ -215,12 +270,16 @@ pub unsafe extern "C" fn mejiro_qmk_rule_set(rule: *const CRule) -> i32 {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mejiro_qmk_rule_hide(kind: u8, key: *const u8, len: usize) -> i32 {
-    unsafe { mejiro_engine::ffi::mejiro_core_session_rule_hide(ENGINE.0.get().cast(), kind, key, len) }
+    unsafe {
+        mejiro_engine::ffi::mejiro_core_session_rule_hide(ENGINE.0.get().cast(), kind, key, len)
+    }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mejiro_qmk_rule_clear(kind: u8, key: *const u8, len: usize) -> i32 {
-    unsafe { mejiro_engine::ffi::mejiro_core_session_rule_clear(ENGINE.0.get().cast(), kind, key, len) }
+    unsafe {
+        mejiro_engine::ffi::mejiro_core_session_rule_clear(ENGINE.0.get().cast(), kind, key, len)
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -230,7 +289,9 @@ pub extern "C" fn mejiro_qmk_rule_count() -> i32 {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mejiro_qmk_rule_get(index: usize, output: *mut CRule) -> i32 {
-    unsafe { mejiro_engine::ffi::mejiro_core_session_rule_get(ENGINE.0.get().cast(), index, output) }
+    unsafe {
+        mejiro_engine::ffi::mejiro_core_session_rule_get(ENGINE.0.get().cast(), index, output)
+    }
 }
 
 #[unsafe(no_mangle)]

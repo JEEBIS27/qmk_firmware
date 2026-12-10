@@ -111,7 +111,24 @@ static void test_stroke_delay(void) {
     assert(packet[3] == 0 && packet[27] == 2 && settings_writes == writes + 1);
     assert(settings_word == (original | (UINT32_C(2) << 19)));
     keyboard_post_init_user();
-    assert(mock_stroke_delay == 2);
+    assert(mock_stroke_delay == 2 && mock_release_symbols == 0);
+
+    request(packet, 0, 0, 0, 0);
+    packet[2] = 9;
+    packet[27] = 2;
+    packet[28] = 0x53;
+    packet[29] = 15;
+    raw_hid_receive_kb(packet, 32);
+    assert(packet[3] == 0 && packet[28] == 0x53 && packet[29] == 15);
+    assert(settings_word == ((original | (UINT32_C(2) << 19)) ^ (UINT32_C(15) << 23)));
+    keyboard_post_init_user();
+    assert(mock_stroke_delay == 2 && mock_release_symbols == 15);
+
+    request(packet, 0, 0, 0, 0);
+    packet[2] = 9;
+    packet[27] = 1;
+    raw_hid_receive_kb(packet, 32);
+    assert(packet[3] == 0 && packet[29] == 15); // Old Studio sends only depth.
 }
 
 static void test_immediate_sokuon(void) {

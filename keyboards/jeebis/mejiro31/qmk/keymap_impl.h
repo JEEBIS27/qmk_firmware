@@ -51,7 +51,6 @@ static mji_engine_t input;
 static bool         mejiro_mode = MJI_DEFAULT_MEJIRO, steno_mode, ready, mac;
 static uint8_t      host_mods;
 static uint8_t      keyboard_language;
-static bool         steno_sent_ime_on;
 static uint16_t     held_codes[MJI_TOKEN_COUNT];
 static uint8_t      refs[256];
 static uint16_t     steno_keys[MJI_PHYSICAL_COUNT];
@@ -142,7 +141,7 @@ static void sync_shortcut(void) {
 // Versioned user word, independent of VIA's editable keymap storage.
 #ifdef MJI_WEB_VIAL
 #    define MJI_SETTINGS_MAGIC UINT32_C(0x4d400000)
-#    define MJI_SETTINGS_MASK UINT32_C(0x3fffff)
+#    define MJI_SETTINGS_MASK UINT32_C(0x07bfffff)
 #    define MJI_LAYOUT_SETTINGS (((uint32_t)web_en_layout << 3) | ((uint32_t)web_jp_layout << 8))
 #    define MJI_CHORD_SETTINGS (((uint32_t)!mejiro_first_up_chord_send << 13) | ((uint32_t)immediate_sokuon << 14) | ((uint32_t)!auto_ime_switch << 15) | ((uint32_t)output_options << 16) | ((uint32_t)stroke_delay << 19))
 #    define MJI_DEFAULT_LAYOUT_SETTINGS (((uint32_t)MJI_WEB_EN_DEFAULT << 3) | ((uint32_t)MJI_WEB_JP_DEFAULT << 8))
@@ -150,6 +149,7 @@ static bool immediate_sokuon;
 static bool auto_ime_switch = true;
 static uint8_t output_options;
 static uint8_t stroke_delay;
+static uint8_t stroke_release_symbols;
 static uint8_t web_en_layout = MJI_WEB_EN_DEFAULT, web_jp_layout = MJI_WEB_JP_DEFAULT;
 #else
 static const bool auto_ime_switch = true;
@@ -161,6 +161,10 @@ static const bool auto_ime_switch = true;
 #endif
 static void save_settings(void) {
     uint32_t word = MJI_SETTINGS_MAGIC | input.layout.jis_host | ((uint32_t)input.layout.alt_enabled << 1) | ((uint32_t)mejiro_mode << 2) | MJI_LAYOUT_SETTINGS | MJI_CHORD_SETTINGS;
+    #ifdef MJI_WEB_VIAL
+    // Relative to the old magic so existing EEPROM words mean no release symbols.
+    word ^= (uint32_t)stroke_release_symbols << 23;
+    #endif
     if (eeconfig_read_user() != word) eeconfig_update_user(word);
 }
 void eeconfig_init_user(void) {
@@ -351,10 +355,9 @@ static bool custom_action(uint16_t code, bool pressed) {
                 steno_mode = !steno_mode;
                 bool jp_mejiro = !MJI_EN_PROFILE && mejiro_mode;
                 if (steno_mode && jp_mejiro) config.language = MJI_JAPANESE;
-                // Restore the host IME only when this steno session changed it.
-                bool send_language = auto_ime_switch && jp_mejiro &&
-                                     (steno_mode || steno_sent_ime_on);
-                steno_sent_ime_on = steno_mode && send_language;
+                // Plover HID can change the host language while steno is active.
+                bool send_language = auto_ime_switch && !MJI_EN_PROFILE &&
+                                     (!steno_mode || jp_mejiro);
                 if (!steno_mode) config.language = keyboard_language;
                 switch_context();
                 if (config.language != input.layout.language) select_layout(&config);
@@ -456,12 +459,11 @@ void keyboard_post_init_user(void) {
         eeconfig_update_user(settings);
     }
 #endif
-    if ((settings & ~MJI_SETTINGS_MASK) != MJI_SETTINGS_MAGIC) {
+    if ((settings & ~MJI_SETTINGS_MASK) != (MJI_SETTINGS_MAGIC & ~MJI_SETTINGS_MASK)) {
         eeconfig_init_user();
         settings = eeconfig_read_user();
     }
     mejiro_mode = (settings & 4) != 0;
-    steno_sent_ime_on = false;
 #ifdef MJI_WEB_VIAL
     mejiro_first_up_chord_send = (settings & UINT32_C(0x2000)) == 0;
     immediate_sokuon = (settings & UINT32_C(0x4000)) != 0;
@@ -472,6 +474,8 @@ void keyboard_post_init_user(void) {
     mejiro_engine_set_output(output_options);
     stroke_delay = (settings >> 19) & MEJIRO_MAX_STROKE_DELAY;
     mejiro_engine_set_stroke_delay(stroke_delay);
+    stroke_release_symbols = ((settings ^ MJI_SETTINGS_MAGIC) >> 23) & 15;
+    mejiro_engine_set_release_symbols(stroke_release_symbols);
     mejiro_rules_load();
     web_en_layout = (settings >> 3) & 31;
     web_jp_layout = (settings >> 8) & 31;
@@ -544,7 +548,7 @@ bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
             return false;
         }
     }
-    if (steno_mode && mejiro_mode && pressed) mejiro_engine_reset();
+    if (steno_mode && mejiro_mode && pressed) mejiro_engine_before_keyboard();
     mji_event(&input, p, pressed, timer_read32());
     sync_shortcut();
     return false; // Raw keyboard events are fully consumed by this engine.

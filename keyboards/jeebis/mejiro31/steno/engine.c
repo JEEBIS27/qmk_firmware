@@ -8,8 +8,10 @@
 
 extern void mejiro_qmk_init(void);
 extern void mejiro_qmk_reset(void);
+extern void mejiro_qmk_flush_strokes(void);
 extern void mejiro_qmk_route_stroke(const uint8_t *, uint8_t);
 extern void mejiro_qmk_set_stroke_delay(uint8_t);
+extern void mejiro_qmk_set_release_symbols(uint8_t);
 extern int32_t mejiro_qmk_process(const uint8_t *, size_t, mejiro_event *);
 extern int32_t mejiro_qmk_ack(uint64_t, uint32_t);
 extern void mejiro_qmk_set_immediate_sokuon(bool);
@@ -358,6 +360,11 @@ void mejiro_engine_reset(void) {
     undo_count = 0;
 }
 
+void mejiro_engine_before_keyboard(void) {
+    mejiro_qmk_flush_strokes();
+    mejiro_engine_reset();
+}
+
 void mejiro_engine_set_immediate_sokuon(bool enabled) {
     mejiro_qmk_set_immediate_sokuon(enabled);
     undo_count = 0;
@@ -386,6 +393,10 @@ void mejiro_engine_set_output(uint8_t options) {
 
 void mejiro_engine_set_stroke_delay(uint8_t depth) {
     mejiro_qmk_set_stroke_delay(depth);
+}
+
+void mejiro_engine_set_release_symbols(uint8_t mask) {
+    mejiro_qmk_set_release_symbols(mask);
 }
 
 void mejiro_engine_process(const char *stroke, uint8_t length) {

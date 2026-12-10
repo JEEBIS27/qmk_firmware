@@ -78,17 +78,22 @@ void raw_hid_receive_kb(uint8_t *data, uint8_t length) {
     if (data[2] == 0) { web_reply(data, 0); return; }
     if (data[2] == 9 || data[2] == 10) {
         if (data[2] == 9) {
-            if (data[27] > MEJIRO_MAX_STROKE_DELAY) { web_reply(data, 2); return; }
+            uint8_t symbols = data[28] == 0x53 ? data[29] : stroke_release_symbols;
+            if (data[27] > MEJIRO_MAX_STROKE_DELAY || symbols > 15) { web_reply(data, 2); return; }
             if (!vial_unlocked) { web_reply(data, 1); return; }
-            if (stroke_delay != data[27]) {
+            if (stroke_delay != data[27] || stroke_release_symbols != symbols) {
                 stroke_delay = data[27];
                 mejiro_engine_set_stroke_delay(stroke_delay);
+                stroke_release_symbols = symbols;
+                mejiro_engine_set_release_symbols(symbols);
                 save_settings();
             }
         }
         web_reply(data, 0);
         data[26] = MEJIRO_MAX_STROKE_DELAY;
         data[27] = stroke_delay;
+        data[28] = 0x53;
+        data[29] = stroke_release_symbols;
         return;
     }
     if (data[2] == 3) {
