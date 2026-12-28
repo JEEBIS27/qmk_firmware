@@ -112,7 +112,7 @@ static void test_one_hand_mode(void) {
     CHORD(STN_ST3); // -U = う, not Undo
     assert(strcmp(text, "u") == 0 && tap_len == 0);
     clear_output();
-    mejiro_engine_process("#-n", 3); // return to both hands without leaving Romaji
+    mejiro_engine_process("#-*", 3); // return to both hands without leaving Romaji
     CHORD(STN_KL, STN_RL);
     assert(strcmp(text, "ka") == 0);
     clear_output();
@@ -167,29 +167,18 @@ static void test_output_controls(void) {
     assert(tap_len == sizeof(punctuation) / sizeof(*punctuation));
     assert(!memcmp(taps, punctuation, sizeof(punctuation)) && !text_len);
     clear_output();
-    mejiro_engine_process("#-n", 3);
+    mejiro_engine_process("#-*", 3);
     mejiro_engine_process("KI-", 3);
     assert(tap_len == 1 && taps[0] == KC_G);
 
     mejiro_engine_init();
     clear_output();
-    mejiro_engine_process("#n-*", 4);
-    mejiro_engine_process("KA-", 3);
-    mejiro_engine_process("#-*", 3);
-    mejiro_engine_process("KAtk-", 5); // Leaves a pending small tsu in Romaji.
+    mejiro_engine_process("KAtk-", 5);
     mejiro_engine_set_output(1);
     clear_output();
-    mejiro_engine_process("#n", 2); // Cannot replay the Romaji take into Japanese kana.
-    assert(!text_len && !tap_len);
     mejiro_engine_process("TA-", 3);
     assert(tap_len == 1 && taps[0] == KC_Q);
     mejiro_engine_set_output(0);
-    clear_output();
-    mejiro_engine_process("#n", 2);
-    assert(!strcmp(text, "ka"));
-    mejiro_engine_process("#t-*", 4);
-    mejiro_engine_set_output(1);
-    assert(!mejiro_qmk_is_recording(1) && mejiro_engine_recording_failed());
 
     mejiro_engine_init();
     clear_output();
@@ -223,11 +212,11 @@ int main(void) {
             clear_output();
             alternate_attempts = 0;
             alternate_selected = false;
-            mejiro_engine_process("#-t", 3);
+            mejiro_engine_process("#-t*", 4);
             assert(alternate_attempts == 0);
             assert(text_len == 0 && tap_len == 1 && taps[0] == KC_LNG1);
             clear_output();
-            mejiro_engine_process("#-k", 3);
+            mejiro_engine_process("#-k*", 4);
             assert(text_len == 0 && tap_len == 1 && taps[0] == KC_LNG2);
             assert(alternate_attempts == 1 && alternate_selected == alternate_available);
         }
@@ -264,24 +253,13 @@ int main(void) {
           STN_SR, STN_LR, STN_BR, STN_U, STN_E); // KAntk-STNtk
     assert(strcmp(text, "ka-ltsu") == 0);
     clear_output();
-    // Context resets preserve recording. Only explicit controls stop it.
+    // Fixed thumb layout, independent of the preceding context.
     mejiro_engine_init();
-    mejiro_engine_process("#n-*", 4);
-    mejiro_engine_process("#t-*", 4);
-    mejiro_engine_process("KA-", 3);
-    extern bool mejiro_qmk_is_recording(size_t);
-    assert(mejiro_qmk_is_recording(0) && mejiro_qmk_is_recording(1));
-    mejiro_reset_state();
-    assert(mejiro_qmk_is_recording(0) && mejiro_qmk_is_recording(1));
-    mejiro_engine_process("#-*", 3);
-    mejiro_engine_process("#-*", 3);
+    clear_output();
+    mejiro_engine_process("nk-t", 4);
+    mejiro_engine_process("nk-nk", 5);
+    assert(!strcmp(text, "heka"));
     for (size_t i = 0; i < 7; ++i) assert(!mejiro_qmk_is_recording(i));
-    clear_output();
-    mejiro_engine_process("#n", 2);
-    assert(strcmp(text, "ka") == 0);
-    clear_output();
-    mejiro_engine_process("#t", 2);
-    assert(strcmp(text, "ka") == 0);
     clear_output();
     mejiro_engine_init();
     CHORD(STN_ST3);                        // -U with no history erases two units
@@ -360,18 +338,11 @@ int main(void) {
     clear_output();
 
     mejiro_engine_init();
-    CHORD(STN_N1, STN_N3, STN_DR);        // #n-* starts recording
-    CHORD(STN_N3, STN_DR);
-    CHORD(STN_O, STN_E);
-    CHORD(STN_N1, STN_DR);                // #-* stops recording
+    CHORD(STN_N1, STN_N4);
+    CHORD(STN_N1, STN_N3);
+    CHORD(STN_N1, STN_N3, STN_N4);
+    assert(tap_len == 3 && taps[0] == KC_F6 && taps[1] == KC_F7 && taps[2] == KC_F8);
     clear_output();
-    CHORD(STN_N1, STN_N3);                // #n replays recorded output
-    assert(strcmp(text, "shiteirunoga") == 0);
-    CHORD(STN_ST3);                        // -U erases six kana units
-    assert(tap_len == 6);
-    for (size_t i = 0; i < tap_len; ++i) assert(taps[i] == KC_BSPC);
-    clear_output();
-
     mejiro_engine_init();
     CHORD(STN_LR, STN_PR, STN_FR);        // -TYI: （） then Left
     assert(strcmp(text, "()") == 0);
@@ -390,59 +361,13 @@ int main(void) {
     assert(strcmp(text, "ka") == 0);
     clear_output();
     mejiro_engine_init();
+    // Legacy recording hooks must not retain keyboard events.
     mejiro_engine_process("#n-*", 4);
-    mejiro_engine_process("KA-", 3);
-    mejiro_engine_reset();
-    mejiro_engine_record((mejiro_hid_event){.usage = 6, .page = 7, .mods = 1, .kind = 1});
-    mejiro_engine_record((mejiro_hid_event){.usage = 6, .page = 7, .mods = 1, .kind = 2});
-    assert(replay_count == 0);
-    assert(mejiro_engine_flush_keyboard());
-    assert(replay_count == 0); // Import does not resend already-typed keys.
-    mejiro_engine_process("KI-", 3);
-    mejiro_engine_process("#-*", 3);
-    clear_output();
-    mejiro_engine_process("#n", 2);
-    assert(strcmp(text, "kaki") == 0);
-    assert(replay_count == 2 && replay_offsets[0] == 2 && replay_offsets[1] == 2);
-    assert(replayed[0].usage == 6 && replayed[0].mods == 1);
-    assert(replay_begins == 1 && replay_ends == 1);
-    clear_output();
-    mejiro_engine_process("#n", 2);
-    assert(replay_count == 2); // No feedback loop on repeated replay.
-    mejiro_engine_process("#t-*", 4);
-    mejiro_engine_process("#n", 2);
-    mejiro_engine_process("#-*", 3);
-    clear_output();
-    mejiro_engine_process("#t", 2);
-    assert(replay_count == 2); // Other active slots get one copy, never feedback.
-
-    mejiro_engine_init();
-    mejiro_engine_process("#n-*", 4);
-    mejiro_engine_process("-n", 2);
-    mejiro_engine_record((mejiro_hid_event){.usage = 6, .page = 7, .kind = 1});
-    mejiro_engine_record((mejiro_hid_event){.usage = 6, .page = 7, .kind = 2});
-    mejiro_engine_process("-n", 2);
-    mejiro_engine_process("#-*", 3);
-    clear_output();
-    mejiro_engine_process("#n", 2);
-    assert(tap_len == 2 && replay_count == 2);
-    assert(replay_operation_offsets[0] == 1 && replay_operation_offsets[1] == 1);
-
-    mejiro_engine_init();
-    mejiro_engine_process("#n-*", 4);
-    for (unsigned i = 0; i <= MEJIRO_EXTERNAL_CAPACITY; ++i)
-        mejiro_engine_record((mejiro_hid_event){.usage = 6, .page = 7, .kind = 1});
-    assert(mejiro_engine_recording_failed() && !mejiro_qmk_is_recording(0));
-    mejiro_engine_process("#n-*", 4); // Stop the failed slot, do not restart it.
     assert(!mejiro_qmk_is_recording(0));
+    mejiro_engine_record((mejiro_hid_event){.usage = 6, .page = 7, .mods = 1, .kind = 1});
+    assert(mejiro_engine_flush_keyboard());
+    assert(!replay_count && !mejiro_engine_recording_failed());
     clear_output();
-    mejiro_engine_process("#n", 2);
-    assert(!replay_count && !text_len && !tap_len);
-    mejiro_engine_init();
-    mejiro_engine_process("#n-*", 4);
-    for (unsigned i = 0; i < 300; ++i) mejiro_engine_process("KA-", 3);
-    assert(text_len == 600); // A full text recorder must not eat live steno.
-    assert(mejiro_engine_recording_failed() && !mejiro_qmk_is_recording(0));
     mejiro_engine_init();
     mejiro_rule rule = {.kind = 0, .key_len = 3, .value_len = 3};
     memcpy(rule.key, "KA-", 3);
@@ -511,6 +436,6 @@ int main(void) {
     mejiro_engine_process("-n", 2);
     assert(tap_len == 0 && strcmp(text, "omou") == 0);
 
-    puts("steno Rust engine + QMK adapter, mixed batch recording and overflow OK");
+    puts("steno Rust engine + QMK adapter, fixed thumb layout and conversion keys OK");
     return 0;
 }

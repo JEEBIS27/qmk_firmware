@@ -215,7 +215,7 @@ __attribute__((weak)) bool mejiro_steno_select_alternate_system(void) {
 }
 
 static bool supported_key(uint8_t key) {
-    return key >= MEJIRO_RETURN && key <= MEJIRO_IME_OFF;
+    return key >= MEJIRO_RETURN && key <= MEJIRO_F8;
 }
 
 static bool can_send(const mejiro_translation *translation) {
@@ -264,6 +264,7 @@ static void send_operation(uint8_t key) {
         [MEJIRO_SHIFT_RIGHT] = LSFT(KC_RIGHT), [MEJIRO_SHIFT_UP] = LSFT(KC_UP),
         [MEJIRO_SHIFT_HOME] = LSFT(KC_HOME), [MEJIRO_SHIFT_END] = LSFT(KC_END),
         [MEJIRO_SHIFT_RETURN] = LSFT(KC_ENT), [MEJIRO_CTRL_RETURN] = LCTL(KC_ENT),
+        [MEJIRO_F6] = KC_F6, [MEJIRO_F7] = KC_F7, [MEJIRO_F8] = KC_F8,
         [MEJIRO_F13] = KC_F13, [MEJIRO_F14] = KC_F14,
         [MEJIRO_SHIFT_0] = LSFT(KC_0),
         [MEJIRO_IME_ON] = KC_LNG1, [MEJIRO_IME_OFF] = KC_LNG2,
