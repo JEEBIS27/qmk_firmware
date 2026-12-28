@@ -16,7 +16,7 @@ VIAL_URL = 'https://github.com/vial-kb/vial-qmk.git'
 VIAL_REF = 'dd43959ae5c08d8a28d38a1acf7b04e86b14a344'
 ENGINE_URL = 'https://github.com/JEEBIS27/Mejiro_Engine.git'
 # Pin the runtime dictionary ABI and latest shared engine behavior.
-ENGINE_REF = 'fe2b1592f8291289effcb1e131700edc01835ff5'
+ENGINE_REF = '78a6865709df22ec274da05b1316eac0730f9b75'
 
 
 def run(*args, cwd=None):

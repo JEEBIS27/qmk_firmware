@@ -117,7 +117,7 @@ pub extern "C" fn mejiro_qmk_init() {
     unsafe { core::ptr::copy_nonoverlapping(&INITIAL_SESSION, ENGINE.0.get(), 1) };
     let session = unsafe { &mut *ENGINE.0.get() };
     session.set_typing_mode(Mode::Romaji).unwrap();
-    session.process("#-n").unwrap();
+    session.process("#-*").unwrap();
     session.set_postfix(true);
 }
 
@@ -184,10 +184,10 @@ pub unsafe extern "C" fn mejiro_qmk_process(
     };
     if status == 0 {
         let session = unsafe { &mut *ENGINE.0.get() };
-        // Commit opposite-hand fallback even for #-n, but keep the IME bridge
+        // Commit opposite-hand fallback even for #-*, but keep the IME bridge
         // in the configured output mode. #n in left-hand mode is not a toggle.
         if session.state().mode == Mode::Kana {
-            session.process("#-n").unwrap();
+            session.process("#-*").unwrap();
         }
     }
     status
