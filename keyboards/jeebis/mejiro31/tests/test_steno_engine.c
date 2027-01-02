@@ -175,10 +175,17 @@ static void test_output_controls(void) {
     clear_output();
     mejiro_engine_process("KAtk-", 5);
     mejiro_engine_set_output(1);
+    assert(!strcmp(text, "kaltsu") && tap_len == 0);
     clear_output();
     mejiro_engine_process("TA-", 3);
     assert(tap_len == 1 && taps[0] == KC_Q);
+    clear_output();
+    mejiro_engine_set_stroke_delay(1);
+    mejiro_engine_process("KAtk-", 5);
+    assert(tap_len == 0 && text_len == 0);
     mejiro_engine_set_output(0);
+    assert(tap_len == 2 && taps[0] == KC_T && taps[1] == LSFT(KC_Z));
+    assert(text_len == 0);
 
     mejiro_engine_init();
     clear_output();

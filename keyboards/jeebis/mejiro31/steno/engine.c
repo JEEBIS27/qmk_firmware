@@ -16,7 +16,7 @@ extern int32_t mejiro_qmk_process(const uint8_t *, size_t, mejiro_event *);
 extern int32_t mejiro_qmk_ack(uint64_t, uint32_t);
 extern void mejiro_qmk_set_immediate_sokuon(bool);
 extern bool mejiro_qmk_pending_sokuon(void);
-extern void mejiro_qmk_set_output_jis(bool);
+extern bool mejiro_qmk_set_output_jis(bool);
 extern int32_t mejiro_qmk_preview(const uint8_t *, size_t, mejiro_translation *);
 extern int32_t mejiro_qmk_preview_kana(const uint8_t *, size_t, mejiro_translation *);
 extern bool mejiro_qmk_is_recording(size_t);
@@ -387,8 +387,13 @@ void mejiro_engine_set_output(uint8_t options) {
             break;
         }
     }
+    // Finish delayed strokes and a trailing small-tsu in the old format.
+    // The IME bridge consumes the toggle and restores its selected mode.
+    mejiro_qmk_flush_strokes();
+    if (mejiro_qmk_pending_sokuon()) mejiro_engine_process("#-*", 3);
+    mejiro_engine_drain();
+    if (!mejiro_qmk_set_output_jis(jis)) return;
     output_jis = jis;
-    mejiro_qmk_set_output_jis(jis);
     undo_count = 0;
 }
 

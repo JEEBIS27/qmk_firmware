@@ -89,11 +89,12 @@ def check(path):
     # Test buffers in SRAM5, outside core 1's 1 KiB exception stack and boot
     # mailbox. Translation uses the SIO divider model; USB is not executed.
     stroke, event = 0x20041800, 0x20041400
+    # Retired recording controls no longer capture or replay external events.
     cpu.mem_write(stroke, b"#n-*")
     assert invoke("mejiro_qmk_process", stroke, 4, event) == 0
-    assert invoke("mejiro_qmk_is_recording", 0) == 1
+    assert invoke("mejiro_qmk_is_recording", 0) == 0
     invoke("mejiro_qmk_reset")
-    assert invoke("mejiro_qmk_is_recording", 0) == 1
+    assert invoke("mejiro_qmk_is_recording", 0) == 0
     cpu.mem_write(stroke, struct.pack("<HBBBBHBBBB", 6, 7, 1, 1, 0, 6, 7, 1, 2, 0))
     assert invoke("mejiro_qmk_record_external", stroke, 2) == 0
     cpu.mem_write(stroke, b"KA-")
@@ -103,29 +104,44 @@ def check(path):
     assert invoke("mejiro_qmk_is_recording", 0) == 0
     cpu.mem_write(stroke, b"#n")
     assert invoke("mejiro_qmk_process", stroke, 2, event) == 0
-    assert invoke("mejiro_qmk_replayed_external", stroke, 2) == 2
+    assert invoke("mejiro_qmk_replayed_external", stroke, 2) == 0
     # Regression for issue #6. A bare suffix worked before the fix, but the
     # registered verb plus suffix overflowed while the adapter committed it.
     invoke("mejiro_engine_init")
     for raw, expected in (
-        (b"nt-ntk*", b"shitekudasai"),
-        (b"KNAnt-ntk*", b"ganbattekudasai"),
+        (b"t-k*", b"shitekudasai"),
+        (b"KNAt-k*", b"ganbattekudasai"),
         (b"KA-", b"ka"),
     ):
         sent.clear()
         cpu.mem_write(stroke, raw)
         invoke("mejiro_engine_process", stroke, len(raw))
         assert sent == expected, (raw, sent, expected)
-        if raw == b"KNAnt-ntk*":
+        if raw == b"KNAt-k*":
             cpu.mem_write(stroke, b"-U")
             invoke("mejiro_engine_process", stroke, 2)
             assert taps == [42] * 9, taps  # Backspace for each of the nine kana.
             taps.clear()
 
+    invoke("mejiro_engine_init")
+    sent.clear()
+    for raw in (b"TKIntk-K", b"TUntk-KN", b"TNIA-*"):
+        cpu.mem_write(stroke, raw)
+        invoke("mejiro_engine_process", stroke, len(raw))
+    assert sent == b"hikitsugidekiru" and not taps, (sent, taps)
+
+    # A mode change must flush the trailing small-tsu before selecting JIS.
+    invoke("mejiro_engine_init")
+    sent.clear()
+    cpu.mem_write(stroke, b"KAtk-")
+    invoke("mejiro_engine_process", stroke, 5)
+    invoke("mejiro_engine_set_output", 1)
+    assert sent == b"kaltsu" and not taps, (sent, taps)
+
     # Keep headroom for untested paths. This is a representative regression,
     # not proof of a global upper bound on runtime stack usage.
     assert lowest - bottom >= 8 * 1024, (lowest - bottom)
-    print(f"{path}: ARM init, mixed recording replay and abbreviation output/Undo passed, "
+    print(f"{path}: ARM init, retired recording controls, output, Undo and mode switch passed, "
           f"{top - lowest}/{top - bottom} stack bytes including caller reserve")
 
 

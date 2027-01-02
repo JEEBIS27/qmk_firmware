@@ -127,12 +127,15 @@ pub extern "C" fn mejiro_qmk_set_immediate_sokuon(enabled: bool) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn mejiro_qmk_set_output_jis(jis: bool) {
+pub extern "C" fn mejiro_qmk_set_output_jis(jis: bool) -> bool {
+    // SAFETY: The QMK event loop calls this only after stroke processing returns.
     let session = unsafe { &mut *ENGINE.0.get() };
-    session
-        .set_typing_mode(if jis { Mode::Jis } else { Mode::Romaji })
-        .unwrap();
+    let mode = if jis { Mode::Jis } else { Mode::Romaji };
+    if session.set_typing_mode(mode).is_err() {
+        return false;
+    }
     session.reset();
+    true
 }
 
 #[unsafe(no_mangle)]
@@ -160,13 +163,11 @@ pub unsafe extern "C" fn mejiro_qmk_replayed_external(
     output: *mut mejiro_engine::RecordedEvent,
     capacity: usize,
 ) -> i32 {
-    unsafe {
-        mejiro_engine::ffi::mejiro_core_session_replayed_external(
-            ENGINE.0.get().cast(),
-            output,
-            capacity,
-        )
-    }
+    mejiro_engine::ffi::mejiro_core_session_replayed_external(
+        ENGINE.0.get().cast(),
+        output,
+        capacity,
+    )
 }
 #[unsafe(no_mangle)]
 pub extern "C" fn mejiro_qmk_abort_recordings() {
