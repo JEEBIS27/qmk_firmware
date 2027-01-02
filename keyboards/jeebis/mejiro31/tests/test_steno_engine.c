@@ -410,6 +410,14 @@ int main(void) {
     mejiro_engine_process("-nt", 3);
     assert(strcmp(text, "ka.") == 0);
 
+    // Explicit continuatives in 引き継ぎできる must not trigger a rewrite.
+    mejiro_engine_init();
+    clear_output();
+    mejiro_engine_process("TKIntk-K", 8);
+    mejiro_engine_process("TUntk-KN", 8);
+    mejiro_engine_process("TNIA-*", 6);
+    assert(tap_len == 0 && strcmp(text, "hikitsugidekiru") == 0);
+
     mejiro_engine_init();
     clear_output();
     mejiro_engine_process("TKA-NA*", 7);
