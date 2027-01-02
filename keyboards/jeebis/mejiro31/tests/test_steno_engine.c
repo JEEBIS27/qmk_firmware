@@ -288,6 +288,22 @@ int main(void) {
     assert(tap_len == 2 && taps[0] == KC_BSPC && taps[1] == KC_BSPC);
     clear_output();
 
+    // Repeat emits the pending small-tsu before the saved stroke. Its Undo
+    // erases both kana, restoring the carry for the next consonant.
+    mejiro_engine_init();
+    mejiro_engine_process("KAtk-", 5);
+    assert(!strcmp(text, "ka") && tap_len == 0);
+    clear_output();
+    mejiro_engine_process("#-", 2);
+    assert(!strcmp(text, "ltsuka") && tap_len == 0);
+    clear_output();
+    mejiro_engine_process("-U", 2);
+    assert(tap_len == 2 && taps[0] == KC_BSPC && taps[1] == KC_BSPC);
+    clear_output();
+    mejiro_engine_process("TA-", 3);
+    assert(!strcmp(text, "tta") && tap_len == 0);
+    clear_output();
+
     // KA-TAtk renders "かた" and carries its final small-tsu. The first
     // Undo must erase two kana, while the next stroke owns the deferred っ.
     mejiro_engine_init();

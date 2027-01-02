@@ -447,7 +447,8 @@ void mejiro_engine_emit_stroke(const char *stroke, uint8_t length) {
     } else if (preview.request == 0 && output_jis) {
         return;
     } else if (preview.request == 2 && undo_count) {
-        units = undo_units[undo_count - 1];
+        // Repeat flushes a pending small-tsu before the saved output.
+        units = undo_units[undo_count - 1] + (mejiro_qmk_pending_sokuon() ? 1U : 0U);
     } else if (preview.request == 6 && preview.argument < MEJIRO_MACROS) {
         units = macro_units[preview.argument];
     }

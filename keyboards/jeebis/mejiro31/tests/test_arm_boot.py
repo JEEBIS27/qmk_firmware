@@ -130,6 +130,14 @@ def check(path):
         invoke("mejiro_engine_process", stroke, len(raw))
     assert sent == b"hikitsugidekiru" and not taps, (sent, taps)
 
+    invoke("mejiro_engine_init")
+    sent.clear()
+    for raw in (b"KAtk-", b"#-", b"-U"):
+        cpu.mem_write(stroke, raw)
+        invoke("mejiro_engine_process", stroke, len(raw))
+    assert sent == b"kaltsuka" and taps == [42, 42], (sent, taps)
+    taps.clear()
+
     # A mode change must flush the trailing small-tsu before selecting JIS.
     invoke("mejiro_engine_init")
     sent.clear()
